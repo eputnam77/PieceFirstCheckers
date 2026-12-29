@@ -15,7 +15,7 @@ node tools/levels.js 50 0-1 1-2   # level against level, after changing LEVELS
 
 `window.checkers` in the console has the game, the trainer, the settings, the problem log and helpers (`checkers.load(pdn)`, `checkers.newGame({ human, level })`).
 
-A push to `main` tests, builds, plays the page and publishes to https://eputnam77.github.io/PieceFirstCheckers/ while the repository variable `PUBLISH_PAGES` is `true`.
+`main` is protected: changes go through a pull request whose `build` check passes. Merging tests, builds, plays the page and publishes to https://eputnam77.github.io/PieceFirstCheckers/ while the repository variable `PUBLISH_PAGES` is `true`.
 
 ## Coaching rules
 

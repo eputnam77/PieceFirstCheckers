@@ -8,7 +8,7 @@ Updated 2026-12-29. The findings below describe the code **before** these fixes.
 
 | Task | Status |
 |---|---|
-| 1 Open the page in CI | Done: `test/browser/page.js`. Passes locally in Edge. Its first run on GitHub is still to come |
+| 1 Open the page in CI | Done: `test/browser/page.js`. Passes in Edge locally and in Chrome on GitHub |
 | 2 Count each result once | Done: `src/ladder.js`. A game's first result counts |
 | 3 Validate saved settings | Done: `src/saved.js` |
 | 4 No endless retries | Done: `src/reader.js` |
@@ -19,7 +19,7 @@ Updated 2026-12-29. The findings below describe the code **before** these fixes.
 | 9 Error log | Done: `src/log.js`, **Copy problem report** |
 | 10 Ambiguous PDN jumps | Done, with a 1 MB limit |
 | 11 Say when a move wasn't checked | Done |
-| 12 Require the check on `main` | **Open.** A GitHub setting, for the owner to decide |
+| 12 Require the check on `main` | Done: the "Protect main" ruleset. Changes need a pull request with a passing `build` check. No approval is needed |
 | 13 Split `app.js` | Done as planned. Drawing and controls stay there |
 | 14 Content Security Policy | Done. **To do by hand:** try it in Firefox and Safari |
 | 15 Engine checksums | Done: `tools/engine.sha256`, outside `vendor/`. The build records the `emcc` version, but doesn't require one: the version used for the current files isn't known |
@@ -282,4 +282,4 @@ Before each release to `main`:
 - [ ] An engine failure still shows a clear message
 - [ ] After publishing: the live page opens and the AI replies
 
-**Rollback:** run `git revert <commit>` and push to `main`. The workflow then publishes the earlier code. Saved games live in players' browsers, so a release that changes their format must still be readable by the version before it, or a rollback could lose them.
+**Rollback:** run `git revert <commit>` on a branch and merge it through a pull request, or use **Revert** on the merged pull request. The workflow then publishes the earlier code. Saved games live in players' browsers, so a release that changes their format must still be readable by the version before it, or a rollback could lose them.
