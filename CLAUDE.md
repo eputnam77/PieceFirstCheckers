@@ -26,8 +26,20 @@ A push to `main` tests, builds and publishes to https://eputnam77.github.io/Piec
 
 ## Layout
 
-`src/app.js` is the controller: state, DOM and engine scheduling. Everything else is DOM-free except `view.js`, `graph.js`, `announce.js` and `sound.js`, and is tested in node. Rules: `board.js`, `game.js`. Engine: `engine-core.js` (memory layout), `engine-worker.js`, `engine-client.js` (pool), `analysis.js` (full reads). Coach: `coach.js` (levels, grades, hints), `explain.js` (facts), `wording.js`, `questions.js`, `challenge.js` (challenges, clue, what's next), `turn.js` (state machine), `trainer.js`, `training.js` (memory), `panel.js` (HTML).
+`src/app.js` is the controller: state, DOM and engine scheduling. Everything else is DOM-free except `view.js`, `graph.js`, `announce.js` and `sound.js`, and is tested in node.
+
+- Rules: `board.js`, `game.js`.
+- Engine: `engine-core.js` (memory layout), `engine-worker.js`, `engine-client.js` (pool), `analysis.js` (full reads).
+- Coach, what it knows: `coach.js` (levels, grades, hints), `explain.js` (facts), `training.js` (memory).
+- Coach, what it says: `wording.js`, `questions.js`, `challenge.js` (challenges, clue, what's next), `panel.js` (HTML).
+- Coach, the turn: `turn.js` (state machine), `trainer.js`.
+- Saving: `storage.js`. Third-party: `zzfx.js`.
 
 Squares are 1 to 32 with 1 at the top left; Black starts on 1 to 12 and moves first. Marcher's player 1 is White.
 
 `vendor/` is built by `tools/build-engine.sh`. Don't edit it by hand.
+
+## Working here
+
+- `.claude/settings.json` blocks edits to `vendor/` and `dist/`. A Stop hook runs the tests when code they cover has changes that aren't pushed.
+- Unfinished work is noted in `local/working-notes.md` (not committed; may not exist). Read it when resuming a task, and update it when leaving one unfinished.
