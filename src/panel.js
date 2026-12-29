@@ -22,7 +22,13 @@ function question(q, turn, trainer) {
 
 const clueList = ({ clue }) => clue ? `<div class="tr-clue"><p>${clueIntro(clue)}</p><ul class="explain">${clue.pieces.map(p => `<li><b>${p.name}</b> ${p.fact}.</li>`).join('')}</ul></div>` : '';
 
-const HELP = 'A clue shows where to look. What\'s next tells you what to aim for. Best moves shows the answer.';
+// What the coach says of a move: bullets, and the better move under them.
+export const feedbackHtml = lines => {
+  const isBetter = l => /^(Better|Slightly better): /.test(l), why = lines.filter(l => !isBetter(l));
+  return (why.length ? `<ul class="explain">${why.map(l => `<li>${l}</li>`).join('')}</ul>` : '') + lines.filter(isBetter).map(l => `<p><b>${l}</b></p>`).join('');
+};
+
+const HELP = 'A clue shows where to look. What\'s next shows your plan. Best moves shows the answer.';
 const best = ctx => button('hint', ctx.hintsOn ? 'Hide best moves' : 'Show best moves');
 export const hintHtml = h => `<div class="tr-hints"><p class="small">${h.text}</p>${h.notes.length ? `<ul class="explain">${h.notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}</div>`;
 export const nextHtml = n => n ? `<div class="tr-next">${n.danger ? `<p>${n.danger}</p>` : ''}<p><b>Your plan:</b> ${n.plan}</p></div>` : '';
@@ -34,7 +40,7 @@ export function trainerHtml(trainer, ctx) {
   const where = canAskWhere(turn) && !turn.clue && button('where', trainer.waitingForClue ? 'Looking…' : 'Give me a clue', { primary: trainer.nudge });
   const extra = clueList(turn) + nextHtml(ctx.next) + (ctx.hints ? hintHtml(ctx.hints) : '');
   switch (turn.stage) {
-    case 'waiting': return ask('They\'re thinking.') + help('Watch what they move, and ask yourself what it wants.') + nextHtml(ctx.next) + actions([next(ctx)]);
+    case 'waiting': return ask('They\'re thinking.') + help('Watch their move. What does it want?') + nextHtml(ctx.next) + actions([next(ctx)]);
     case 'reading': return ask('Look over the whole board.') + help('I\'m reading the position. You can also just play.');
     case 'asking': return response + question(q, turn, trainer);
     case 'after': return question(q, turn, trainer);

@@ -13,7 +13,7 @@ import { Game } from './game.js';
 import { renderGraph } from './graph.js';
 import { countResult } from './ladder.js';
 import { createLog } from './log.js';
-import { hintHtml, nextHtml, reviewHtml, trainerHtml } from './panel.js';
+import { feedbackHtml, hintHtml, nextHtml, reviewHtml, trainerHtml } from './panel.js';
 import { DEPTHS, createOpponent, createReader } from './reader.js';
 import { KEY, cleanSettings, loadSaved, writeSaved } from './saved.js';
 import { moveSound, playSound, setSoundEnabled } from './sound.js';
@@ -329,7 +329,7 @@ function render() {
     if (gr) {
       const lines = [...trainer.notesFor(g), ...feedback(gr, gr.facts, { hideBest: secret })];
       const again = gr.flagged && !over;
-      fb = `<div class="fb-entry latest"><div class="fb-head"><span class="pill" style="--pill:${gr.color}">${gr.label}</span><b>${by} played ${moveName(g.move)}</b></div>${lines.map(l => `<p>${l}</p>`).join('')}`
+      fb = `<div class="fb-entry latest"><div class="fb-head"><span class="pill" style="--pill:${gr.color}">${gr.label}</span><b>${by} played ${moveName(g.move)}</b></div>${feedbackHtml(lines)}`
         + (again || secret ? `<div class="fb-actions">${again ? '<button type="button" data-fb="retry">Try again</button>' : ''}${secret ? '<button type="button" data-fb="reveal">Show the better move</button>' : ''}</div>` : '') + '</div>';
     } else {
       const lines = g.parent.unread ? [...trainer.notesFor(g), 'I can\'t grade this move: I couldn\'t read the position before it well enough.'].slice(0, 1) : [];
