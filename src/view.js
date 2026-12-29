@@ -1,10 +1,10 @@
 // Draws the board as SVG from a plain description of what to show, and turns
 // clicks and arrow keys into squares.
 import { BLACK, SQUARES, colOf, isKing, landing, pieceColor, rowOf, squareAt } from './board.js';
+import { pieceArt } from './gallery.js';
 
 const C = 100, M = 14, S = C * 8 + M * 2;
 const RED = '#e03131', ORANGE = '#f08c00', GREEN = '#2f9e61', BLUE = '#1c7ed6', YELLOW = '#ffd43b';
-const CROWN = 'M-22 15 L-26 -13 L-12 -1 L0 -19 L12 -1 L26 -13 L22 15 Z';
 
 export class BoardView {
   constructor(el, { onSquare, onCursor }) {
@@ -96,9 +96,9 @@ export class BoardView {
     for (const q of SQUARES) {
       const p = board.at(q);
       if (!p) continue;
-      const [x, y] = this.xy(q), dark = pieceColor(p) === BLACK, line = dark ? '#6b6661' : '#b5a482';
+      const [x, y] = this.xy(q);
       const cls = fresh && s.last && q === landing(s.last) ? 'piece fresh' : 'piece';
-      pieces += `<g class="${cls}" transform="translate(${x} ${y})"${s.proposal && s.proposal.from === q ? ' opacity=".35"' : ''}><circle r="40" fill="url(#${dark ? 'gB' : 'gW'})" stroke="${dark ? '#000' : '#a8946e'}" stroke-width="2"/><circle r="30" fill="none" stroke="${line}" stroke-width="2.5"/>${isKing(p) ? `<path d="${CROWN}" fill="${dark ? '#f2c14e' : '#a8701a'}" stroke="${dark ? '#7a5a12' : '#5d3c08'}" stroke-width="2" stroke-linejoin="round"/>` : ''}</g>`;
+      pieces += `<g class="${cls}" transform="translate(${x} ${y})"${s.proposal && s.proposal.from === q ? ' opacity=".35"' : ''}>${pieceArt(pieceColor(p) === BLACK, isKing(p))}</g>`;
     }
     if (fresh && s.taken) for (const { at, piece } of s.taken) { const [x, y] = this.xy(at); pieces += `<circle class="piece vanish" cx="${x}" cy="${y}" r="40" fill="url(#${pieceColor(piece) === BLACK ? 'gB' : 'gW'})"/>`; }
     for (const q of s.targets || []) { const [x, y] = this.xy(q); over += `<circle cx="${x}" cy="${y}" r="17" fill="${YELLOW}" stroke="#6b5200" stroke-width="3"/>`; }

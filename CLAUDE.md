@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-PieceFirst Checkers is a browser game for learning American checkers: an AI at eight levels and a coach, both running Marcher Engine (WebAssembly) client-side. Plain ES modules and hand-written CSS. No framework, bundler or npm dependencies. It is a sibling of GoYomi and PieceFirst Chess; keep the coaching rules the same.
+PieceFirst Checkers is a browser game for learning American checkers: an AI at eight levels and a coach, both running Marcher Engine (WebAssembly) client-side. Plain ES modules and hand-written CSS. No framework, bundler or npm dependencies. It is a sibling of StoneFirst Go and PieceFirst Chess; keep the coaching rules the same.
 
 ## Commands
 
@@ -35,12 +35,12 @@ node tools/levels.js 50 0-1 1-2   # level against level, after changing LEVELS
 
 ## Layout
 
-`src/app.js` is the controller: state, DOM and engine scheduling. Everything else is DOM-free except `view.js`, `graph.js`, `announce.js` and `sound.js`, and is tested in node.
+`src/app.js` is the controller: state, DOM and engine scheduling. Everything else is DOM-free except `view.js`, `graph.js`, `announce.js`, `theme.js` and `sound.js`, and is tested in node.
 
 - Rules: `board.js`, `game.js`.
 - Engine: `engine-core.js` (memory layout), `engine-worker.js`, `engine-client.js` (pool), `analysis.js` (full reads), `reader.js` (what to read next, the AI's turn, failures).
 - Coach, what it knows: `coach.js` (levels, grades, hints), `explain.js` (facts), `training.js` (memory).
-- Coach, what it says: `wording.js`, `questions.js`, `challenge.js` (challenges, clue, what's next), `panel.js` (HTML).
+- Coach, what it says: `wording.js`, `questions.js`, `challenge.js` (challenges, clue, what's next), `panel.js` (HTML), `gallery.js` (the picture guide in Learn).
 - Coach, the turn: `turn.js` (state machine), `trainer.js`.
 - Saving: `storage.js`, `saved.js` (settings and game), `ladder.js` (level after a game). Problems: `log.js`. Third-party: `zzfx.js`.
 

@@ -8,7 +8,7 @@ serious mistakes, and explains every move in plain language.
 
 Free, with no account and nothing to install. A companion to
 [PieceFirst Chess](https://eputnam77.github.io/PieceFirstChess/) and
-[GoYomi](https://eputnam77.github.io/GoYomi/).
+[StoneFirst Go](https://eputnam77.github.io/StoneFirstGo/).
 
 ![A game in progress, with a clue marking three pieces to consider](social.png)
 
@@ -22,6 +22,7 @@ Free, with no account and nothing to install. A companion to
 - **A grade and a reason for every move**, a win bar, and a game graph with your mistakes marked.
 - **Memory.** The coach remembers what you tend to miss, asks about it more, and ends each game with one thing to work on.
 - **Take back and try again.** Every line you try is kept, so you can compare.
+- **A picture guide** to the pieces, the coach's words, and its marks on the board.
 - **Keyboard and voice.** Play with the arrow keys, and have the coach read its comments aloud.
 - **Save and load** games as PDN.
 

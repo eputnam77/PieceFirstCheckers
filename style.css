@@ -18,8 +18,9 @@
   --vh: 100vh;
 }
 @supports (height: 100svh) { :root { --vh: 100svh; } }
+/* Dark: when the computer asks for it, or the button does (theme.js). The same colors twice. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #1b1916;
     --card: #25221e;
     --ink: #ece6da;
@@ -31,6 +32,18 @@
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1916;
+  --card: #25221e;
+  --ink: #ece6da;
+  --muted: #a39a8b;
+  --line: #3a352e;
+  --accent: #d7674c;
+  --btn: #2f2b26;
+  --btn-hover: #3a352f;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -89,7 +102,8 @@ kbd {
 .coach-badge.pending { background: var(--line); color: var(--muted); }
 .coach-badge:hover:not(:disabled) { background: var(--pill, #888); filter: brightness(1.08); }
 .coach-badge.pending:hover:not(:disabled) { background: var(--line); }
-.players { display: flex; gap: 8px; flex-wrap: wrap; }
+.players { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.theme { padding: 5px 9px; border-radius: 999px; }
 .player {
   display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 999px;
   background: var(--card); border: 2px solid transparent; box-shadow: var(--shadow); font-size: 14px;
@@ -212,8 +226,9 @@ button.on:hover:not(:disabled) { background: #ffeca6; }
 .g-black { fill: #2d2a26; opacity: .12; }
 .g-white { fill: #fff; opacity: .6; }
 @media (prefers-color-scheme: dark) {
-  .g-white { opacity: .14; } /* keep the light win-rate line readable on the graph's lower band */
+  :root:not([data-theme="light"]) .g-white { opacity: .14; } /* keep the light win-rate line readable on the graph's lower band */
 }
+:root[data-theme="dark"] .g-white { opacity: .14; }
 .g-mid { stroke: var(--muted); stroke-dasharray: 4 4; opacity: .5; }
 .g-cur { stroke: var(--accent); stroke-width: 2; }
 .g-wr { fill: none; stroke: var(--ink); stroke-width: 2; }
@@ -341,3 +356,13 @@ menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 1
 .moves button.cur { background: var(--accent); color: var(--accent-ink); }
 .moves .pair { white-space: nowrap; }
 .moves .n { color: var(--muted); }
+/* The opponent's strength, picked on its badge. */
+.level-pick { padding: 1px 2px 1px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--btn); color: var(--ink); font-weight: 600; cursor: pointer; }
+.level-pick:hover { background: var(--btn-hover); }
+.level-pick[hidden], .controls [hidden] { display: none; }
+/* The picture guide in Learn. */
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 12px; margin: 10px 0; }
+.gallery svg { display: block; height: 72px; border-radius: 6px; margin-bottom: 4px; }
+.gallery dt { font-weight: 650; font-size: 14px; }
+.gallery dd { margin: 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.learn h3 { font-size: 14px; margin: 12px 0 0; }

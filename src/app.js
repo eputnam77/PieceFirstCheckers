@@ -5,6 +5,8 @@ import { analyze } from './analysis.js';
 import { BLACK, WHITE, colorName, findMove, isJump, isKing, landing, moveId, moveName, pieceColor } from './board.js';
 import { AUDIENCES, LEVELS, chooseMove, gradeMove, hintsFor, keyMoments, levelSearch } from './coach.js';
 import { whatsNext } from './challenge.js';
+import { galleryHtml } from './gallery.js';
+import { wireTheme } from './theme.js';
 import { EnginePool } from './engine-client.js';
 import { canBeJumped, moveFacts } from './explain.js';
 import { Game } from './game.js';
@@ -280,9 +282,14 @@ function render() {
     const { men, kings } = board.count(c);
     el.classList.toggle('turn', !over && board.turn === c);
     el.classList.toggle('thinking', opponent.thinking(n) && board.turn === c);
-    el.querySelector('.pname').textContent = settings.human === 0 ? colorName(c) : c === settings.human ? 'You' : LEVELS[settings.level].name;
+    el.querySelector('.pname').textContent = settings.human === 0 ? colorName(c) : c === settings.human ? 'You' : 'AI';
     el.querySelector('.caps').textContent = `${men + kings}${kings ? ` (${kings}♛)` : ''}`;
   }
+
+  // The opponent's strength is picked on its own badge.
+  const pick = $('optLevel'), foe = settings.human === BLACK ? $('pWhite') : $('pBlack');
+  pick.hidden = settings.human === 0;
+  if (pick.parentElement !== foe) foe.querySelector('.pname').after(pick);
 
   // Message
   const must = myTurn() && !asking && board.moves().length && isJump(board.moves()[0]);
@@ -358,6 +365,8 @@ function render() {
 
   $('btnHint').classList.toggle('on', hintsOn);
   $('btnNext').classList.toggle('on', nextOn);
+  // The panel has these two while it's on.
+  $('btnHint').hidden = $('btnNext').hidden = !$('trainer').hidden;
   $('btnHint').disabled = $('btnAI').disabled = !myTurn();
   $('btnNext').disabled = !!over;
   $('btnResign').disabled = !!over || settings.human === 0;
@@ -429,6 +438,8 @@ function openNewGame() {
 }
 
 function wire() {
+  $('gallery').innerHTML = galleryHtml();
+  wireTheme($('btnTheme'), () => settings.theme, theme => { settings.theme = theme; save(); });
   const on = (id, f) => $(id).addEventListener('click', f);
   on('btnUndo', undo); on('btnHint', toggleHint); on('btnNext', toggleNext); on('btnNew', openNewGame);
   on('btnAI', () => {
@@ -471,7 +482,11 @@ function wire() {
   $('toggles').addEventListener('change', e => change(e.target.dataset.toggle, e.target.checked));
   for (const [id, k] of CHECKS) $(id).addEventListener('change', e => change(k, e.target.checked));
   for (const [id, k] of [['optGuide', 'guide'], ['optAudience', 'audience'], ['optDepth', 'depth'], ['optRate', 'rate']]) $(id).addEventListener('change', e => change(k, e.target.value));
-  $('optLevel').addEventListener('change', e => change('level', +e.target.value));
+  // Picked with a pointer, it gives the arrow keys back to the game.
+  let pointed = false;
+  $('optLevel').addEventListener('pointerdown', () => { pointed = true; });
+  $('optLevel').addEventListener('keydown', () => { pointed = false; });
+  $('optLevel').addEventListener('change', e => { change('level', +e.target.value); if (pointed) e.target.blur(); });
   for (const d of document.querySelectorAll('[data-fold]')) {
     if (d.dataset.fold in settings.folds) d.open = !!settings.folds[d.dataset.fold];
     d.addEventListener('toggle', () => { settings.folds[d.dataset.fold] = d.open; save(); });

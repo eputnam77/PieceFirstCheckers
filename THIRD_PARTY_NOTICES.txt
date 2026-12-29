@@ -5,7 +5,7 @@ It includes or is based on the work below.
 GoYomi                                    https://github.com/KilledByAPixel/GoYomi
 Copyright (c) 2026 Frank Force. GNU General Public License v3.0 (see LICENSE).
 The coach, the turn logic, the page and its styles are adapted from GoYomi and
-from the changes made to it at https://github.com/eputnam77/GoYomi. Changed for
+from the changes made to it at https://github.com/eputnam77/StoneFirstGo. Changed for
 checkers in December 2026.
 
 ==============================================================================
