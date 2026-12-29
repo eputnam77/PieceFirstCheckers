@@ -1,0 +1,5 @@
+# SHA-256 of the engine files in vendor/, as built by tools/build-engine.sh. Text files have LF line ends.
+d4ff14333375c276dd02f27533ed8c9b97765489f2be96e6326dca5891e6450b  marcher.js
+fcf522a6e056cafeca9e60fe970d541ce76206d46a17a7ddbcf4b9ec84bb2c79  marcher.wasm
+549109e853cd0dd55cda1da1f5d295af8dcbb02faea79b23eaf0162dceddaf8a  marcher-scalar.js
+30e28451c60eb421ca968687b71d8c3f2562a80d18c7b73dc6f7bf2462b9b3a6  marcher-scalar.wasm

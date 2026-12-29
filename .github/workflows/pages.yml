@@ -1,4 +1,4 @@
-# Tests and builds every push and pull request, and publishes main to GitHub Pages.
+# Tests, builds and plays every push and pull request, and publishes main to GitHub Pages.
 # Publishing is off until the repository variable PUBLISH_PAGES is 'true'.
 # There are no npm packages to install. Actions are pinned to a commit.
 name: Publish to GitHub Pages
@@ -22,6 +22,8 @@ jobs:
           node-version: 22
       - run: npm test
       - run: node tools/build.js
+      - run: node test/browser/page.js dist # plays the built page in Chrome, which the runner has
+        timeout-minutes: 5
       - if: github.event_name != 'pull_request' && vars.PUBLISH_PAGES == 'true'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:

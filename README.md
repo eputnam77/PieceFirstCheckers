@@ -26,6 +26,7 @@ Free, with no account and nothing to install. A companion to
 - **Save and load** games as PDN.
 
 Games and the coach's memory are kept in your browser only. Nothing is sent anywhere.
+If something goes wrong, **Copy problem report** in the settings copies what the page noticed, for you to send if you want to.
 
 ## The engine
 
@@ -43,6 +44,7 @@ You need [Node.js](https://nodejs.org) 22 or later. There are no packages to ins
 node tools/serve.js          # play from source at http://localhost:8080
 npm test                     # run the tests
 npm run build                # make dist/, the published site
+npm run test:page            # build it, then play it in Chrome or Edge
 node tools/levels.js         # play the AI levels against each other
 ```
 

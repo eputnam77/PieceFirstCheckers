@@ -3,13 +3,17 @@
 import { hush, announce, initAnnouncer, repeatLast, setSpeech, setSpeechRate, speechAvailable } from './announce.js';
 import { analyze } from './analysis.js';
 import { BLACK, WHITE, colorName, findMove, isJump, isKing, landing, moveId, moveName, pieceColor } from './board.js';
-import { AUDIENCES, LEVELS, chooseMove, gradeMove, hintsFor, keyMoments, levelSearch, nextLevel } from './coach.js';
+import { AUDIENCES, LEVELS, chooseMove, gradeMove, hintsFor, keyMoments, levelSearch } from './coach.js';
 import { whatsNext } from './challenge.js';
 import { EnginePool } from './engine-client.js';
 import { canBeJumped, moveFacts } from './explain.js';
 import { Game } from './game.js';
 import { renderGraph } from './graph.js';
+import { countResult } from './ladder.js';
+import { createLog } from './log.js';
 import { hintHtml, nextHtml, reviewHtml, trainerHtml } from './panel.js';
+import { DEPTHS, createOpponent, createReader } from './reader.js';
+import { KEY, cleanSettings, loadSaved, writeSaved } from './saved.js';
 import { moveSound, playSound, setSoundEnabled } from './sound.js';
 import { safeStorage } from './storage.js';
 import { GUIDES, createTrainer } from './trainer.js';
@@ -18,34 +22,38 @@ import { BoardView } from './view.js';
 import { feedback, movePhrase, spoken, whyMove } from './wording.js';
 
 const $ = id => document.getElementById(id);
-const KEY = 'pieceFirstCheckers.v1';
+const VERSION = (/\/v\/([0-9a-f]+)\//.exec(import.meta.url) || [])[1] || 'source'; // the folder tools/build.js made
+const log = createLog();
 const storage = safeStorage();
 const store = trainingStore(storage);
 const setHTML = (el, html) => { if (el.dataset.was !== html) { el.innerHTML = html; el.dataset.was = html; } };
 
-const DEFAULTS = { level: 1, human: BLACK, guide: 'every', audience: 'beginner', depth: 'normal', findYourself: false, ladder: true, shortcuts: true,
-  sound: true, speak: false, rate: '1', movable: true, danger: false, grades: true, folds: {} };
-const settings = { ...DEFAULTS };
-let game = new Game(), gameId = '', over = null, finished = false;
+const settings = cleanSettings();
+const MAX_FILE = 1e6; // bytes: far more than any game
+// counted: this game's result has been counted towards the level (ladder.js).
+let game = new Game(), gameId = '', over = null, counted = false, savedNote = '';
 let hintsOn = false, nextOn = false, revealed = null, selected = null; // selected: { from, path }
-let flashText = '', flashTimer = 0, aiFor = null, engineDown = '';
+let flashText = '', flashTimer = 0, engineDown = '', outdated = false;
 
 function restore() {
-  try {
-    const d = JSON.parse(storage.getItem(KEY)) || {};
-    for (const k of Object.keys(DEFAULTS)) if (d.settings && typeof d.settings[k] === typeof DEFAULTS[k]) settings[k] = d.settings[k];
-    if (!LEVELS[settings.level]) settings.level = DEFAULTS.level;
-    if (![0, BLACK, WHITE].includes(settings.human)) settings.human = BLACK;
-    for (const [k, list] of [['guide', GUIDES], ['audience', AUDIENCES]]) if (!list.some(x => x.key === settings[k])) settings[k] = DEFAULTS[k];
-    if (!DEPTHS[settings.depth]) settings.depth = DEFAULTS.depth;
-    if (d.game) { game = Game.load(d.game); gameId = String(d.gameId || ''); finished = !!d.finished; }
-  } catch { game = new Game(); }
-  if (!gameId) gameId = newId();
+  const saved = loadSaved(storage);
+  Object.assign(settings, saved.settings);
+  ({ game, counted } = saved);
+  gameId = saved.gameId || newId();
+  savedNote = saved.note;
+  if (saved.note) log.add('storage', saved.note);
 }
+let saveFailed = false;
 function save() {
-  try { storage.setItem(KEY, JSON.stringify({ settings, game: game.save(), gameId, finished })); } catch { /* shown below */ }
-  $('saveNote').hidden = storage.durable;
-  $('saveNote').textContent = storage.durable ? '' : 'This browser isn\'t letting the page save. Your game and settings will be lost when you close it.';
+  const ok = writeSaved(storage, { settings, game, gameId, counted });
+  if (!ok && !saveFailed) log.add('storage', 'Saving failed.');
+  saveFailed = !ok;
+  showSaveNote();
+}
+function showSaveNote() {
+  const text = storage.durable ? savedNote : 'This browser isn\'t letting the page save. Your game and settings will be lost when you close it.';
+  $('saveNote').hidden = !text;
+  $('saveNote').textContent = text;
 }
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -61,18 +69,23 @@ const who = c => settings.human === 0 ? colorName(c) : c === settings.human ? 'Y
 
 // ------------------------------------------------------------------ the engine
 
-const DEPTHS = { quick: { depths: [7, 11], ms: 1200 }, normal: { depths: [7, 11, 15], ms: 2500 }, deep: { depths: [9, 13, 17, 21], ms: 8000 } };
 const pool = new EnginePool({
   size: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)),
   make: () => new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' }),
-  onError: (message, dead) => { if (dead) { engineDown = message; render(); } },
+  onError: (message, dead) => {
+    log.add('engine', message);
+    if (!dead) return;
+    engineDown = message;
+    render();
+    // After an update the old version's files are gone, so a page left open can't start its engine again.
+    if (VERSION !== 'source') fetch('./', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { if (t && !t.includes(VERSION)) { outdated = true; render(); } }).catch(() => {});
+  },
 });
 
-// The one read the coach is busy with. Reads nobody needs any more are stopped.
-let job = null;
+// What the coach still has to read, the most urgent first.
 function wanted() {
   const n = node(), list = [];
-  const need = (x, threat, priority) => { if (x && !(threat ? x.threat || x.noThreat : x.analysis)) list.push({ n: x, threat, priority }); };
+  const need = (x, threat, priority) => { if (x && !(threat ? x.threat || x.noThreat : x.analysis || x.unread)) list.push({ n: x, threat, priority }); };
   if (!game.result(n) && n.board.moves().length) {
     if (settings.human === 0 || n.board.turn === settings.human) {
       need(n, false, 5);
@@ -86,35 +99,20 @@ function wanted() {
   for (const x of line.slice().reverse()) if (x.children.length && (over || yours(x.next || x.children[0]))) need(x, false, 1);
   return list;
 }
-async function schedule() {
-  const [next] = wanted();
-  if (job && (!next || next.priority > job.priority) && !wanted().some(w => w.n === job.n && w.threat === job.threat)) job.stop = true;
-  if (job && !job.stop && next && next.priority > job.priority) job.stop = true;
-  if ((job && !job.stop) || !next || engineDown) return;
-  const mine = job = { ...next, stop: false }, { n, threat } = next;
-  const board = threat ? n.board.passed() : n.board;
-  if (!board.moves().length) { n.noThreat = true; job = null; onRead(); return; }
-  const stopped = () => mine.stop || engineDown;
-  const an = await analyze({ board, history: threat ? [] : game.history(n), search: pool.searcher(next.priority, stopped), stopped, ...(threat ? DEPTHS.quick : DEPTHS[settings.depth]) }).catch(() => null);
-  if (an) n[threat ? 'threat' : 'analysis'] = an;
-  if (job === mine) job = null;
-  onRead();
-}
+const report = (kind, err) => log.add(kind, err);
+const reader = createReader({
+  analyze, wanted, report, onRead, down: () => engineDown,
+  options: ({ n, threat, priority }, stopped) => ({ board: threat ? n.board.passed() : n.board, history: threat ? [] : game.history(n), search: pool.searcher(priority, stopped), stopped, ...(threat ? DEPTHS.quick : DEPTHS[settings.depth]) }),
+});
+const { schedule } = reader;
 function onRead() { trainer.onRead(); render(); schedule(); }
 
-// The AI's move: read for its level, then played after a moment, so it can be followed.
-async function aiTurn() {
-  const n = node();
-  if (over || !settings.human || n.board.turn === settings.human || !isLast() || aiFor === n || engineDown) return;
-  aiFor = n;
-  const id = gameId, level = LEVELS[settings.level], stopped = () => gameId !== id || node() !== n, start = Date.now();
-  const an = await analyze({ board: n.board, history: game.history(n), search: pool.searcher(9, stopped), stopped, ...levelSearch(level) }).catch(() => null);
-  if (!stopped()) await new Promise(r => setTimeout(r, Math.max(0, 550 - (Date.now() - start))));
-  if (aiFor === n) aiFor = null;
-  if (stopped()) { if (node() === n || !aiFor) aiTurn(); return; }
-  if (!an) { render(); return; }
-  play(chooseMove(an, level), { ai: true });
-}
+const opponent = createOpponent({
+  analyze, node, report, gameId: () => gameId, level: () => LEVELS[settings.level],
+  canPlay: n => !over && !!settings.human && n.board.turn !== settings.human && isLast() && !engineDown,
+  options: (n, level, stopped) => ({ board: n.board, history: game.history(n), search: pool.searcher(9, stopped), stopped, ...levelSearch(level) }),
+  play: (an, level) => play(chooseMove(an, level), { ai: true }), onStuck: () => render(),
+});
 
 // ------------------------------------------------------------------ playing
 
@@ -124,19 +122,20 @@ function play(move, { ai = false } = {}) {
   clearShown();
   moveSound(move, ai);
   announce(spoken(movePhrase(who(color), move)));
-  afterChange();
+  afterChange({ ended: true });
 }
 function clearShown() { hintsOn = nextOn = false; revealed = null; selected = null; flashText = ''; }
 
-function afterChange() {
+// ended: a move or a resignation came just before, so if the game is over it has ended now.
+// Otherwise the player may only be looking back through it.
+function afterChange({ ended = false } = {}) {
   over = game.result();
-  if (over && isLast() && !finished) finishGame();
-  if (!over) finished = false;
+  if (over && isLast() && (ended || !counted)) finishGame();
   save();
   trainer.sync();
   render();
   schedule();
-  aiTurn();
+  opponent.turn();
 }
 
 function resultText() {
@@ -146,15 +145,12 @@ function resultText() {
 }
 let ladderNote = '';
 function finishGame() {
-  finished = true;
-  ladderNote = '';
-  const r = !settings.human || !over.winner ? 0 : over.winner === settings.human ? 1 : -1;
-  if (settings.human) playSound(r > 0 ? 'win' : 'lose');
-  if (settings.human && settings.ladder && r) {
-    const { level, step } = nextLevel(settings.level, r);
-    settings.level = level;
-    ladderNote = { up: `Next game is a level up: ${LEVELS[level].name}.`, down: `Next game is a level down: ${LEVELS[level].name}.`, top: 'That was the top level.', bottom: 'Next game stays at the first level.' }[step];
-  }
+  const result = !settings.human || !over.winner ? 0 : over.winner === settings.human ? 1 : -1;
+  if (settings.human) playSound(result > 0 ? 'win' : 'lose');
+  const next = countResult({ result, on: settings.human !== 0 && settings.ladder, level: settings.level, counted });
+  settings.level = next.level;
+  counted = next.counted;
+  ladderNote = next.note;
   announce(resultText());
 }
 
@@ -162,9 +158,9 @@ function newGame({ human = settings.human, level = settings.level, record = new 
   Object.assign(settings, { human, level });
   game = record;
   gameId = newId();
-  finished = !!record.result();
-  aiFor = null;
-  ladderNote = '';
+  counted = !!record.result();
+  opponent.reset();
+  ladderNote = savedNote = '';
   trainer.reset();
   clearShown();
   afterChange();
@@ -245,14 +241,14 @@ const nextFor = () => {
   const mine = n.board.turn === you();
   if (!mine) {
     const line = n.analysis && n.analysis.moves[0].line;
-    return { danger: line ? `I expect ${line.slice(0, 3).map(moveName).join(', then ')}.` : 'Reading their options…', plan: whatsNext({ board: n.board, me: you(), analysis: null, threat: n.analysis }).plan };
+    return { danger: line ? `I expect ${line.slice(0, 3).map(moveName).join(', then ')}.` : n.unread ? 'I couldn\'t read this position well enough to say what they\'ll play.' : 'Reading their options…', plan: whatsNext({ board: n.board, me: you(), analysis: null, threat: n.analysis }).plan };
   }
   return whatsNext({ board: n.board, me: you(), analysis: n.analysis, threat: n.threat });
 };
 const shownHints = () => hintsOn && myTurn() && node().analysis ? hintsFor(node().analysis, settings.audience) : [];
 function hintContext() {
   if (!hintsOn) return null;
-  if (!node().analysis) return { text: 'Reading the position…', notes: [] };
+  if (!node().analysis) return { text: node().unread ? 'I couldn\'t read this position well enough to say.' : 'Reading the position…', notes: [] };
   const list = shownHints(), best = node().analysis.moves[0];
   return { text: node().board.moves().length === 1 ? 'The only move:' : list.length === 1 ? 'One move stands out:' : 'The best moves, best first:',
     notes: list.map((h, i) => `<b>${h.id}</b>${i ? '' : ' (best)'}: ${whyMove(moveFacts(node().board, h, best))}`) };
@@ -283,17 +279,19 @@ function render() {
   for (const [el, c] of [[$('pBlack'), BLACK], [$('pWhite'), WHITE]]) {
     const { men, kings } = board.count(c);
     el.classList.toggle('turn', !over && board.turn === c);
-    el.classList.toggle('thinking', aiFor === n && board.turn === c);
+    el.classList.toggle('thinking', opponent.thinking(n) && board.turn === c);
     el.querySelector('.pname').textContent = settings.human === 0 ? colorName(c) : c === settings.human ? 'You' : LEVELS[settings.level].name;
     el.querySelector('.caps').textContent = `${men + kings}${kings ? ` (${kings}♛)` : ''}`;
   }
 
   // Message
   const must = myTurn() && !asking && board.moves().length && isJump(board.moves()[0]);
-  const text = engineDown ? `The engine couldn't start (${engineDown}). Try reloading the page, or a current Chrome, Edge, Firefox or Safari.`
-    : flashText || (over ? resultText() : !isLast() ? 'Looking back. Play a move here to try something else.' : selected && open.length ? 'Now tap where it goes.' : must ? 'You have a jump, and must take it.' : myTurn() ? '' : `${LEVELS[settings.level].name} is thinking…`);
+  const stuck = !over && !engineDown && opponent.stuck(n);
+  const text = outdated ? 'A new version of this page is out. Reload the page to go on: your game is saved.' : engineDown ? `The engine couldn't start (${engineDown}). Try reloading the page, or a current Chrome, Edge, Firefox or Safari.`
+    : flashText || (stuck ? `${LEVELS[settings.level].name} couldn't find its move.` : over ? resultText() : !isLast() ? 'Looking back. Play a move here to try something else.' : selected && open.length ? 'Now tap where it goes.' : must ? 'You have a jump, and must take it.' : myTurn() ? '' : `${LEVELS[settings.level].name} is thinking…`);
   $('message').textContent = text;
-  $('message').classList.toggle('bad', !!engineDown || !!flashText);
+  $('message').classList.toggle('bad', !!engineDown || !!flashText || stuck);
+  $('btnRetryAI').hidden = !stuck;
 
   // Coach before the move
   $('trainer').hidden = settings.human === 0 || settings.guide === 'off' || !!over;
@@ -316,7 +314,7 @@ function render() {
     const lead = Math.abs(wb - 0.5), side = settings.human === 0 ? (wb > 0.5 ? 'Black is' : 'White is') : (wb > 0.5) === (settings.human === BLACK) ? 'You are' : 'The AI is';
     $('scoreEst').textContent = over ? resultText() : lead < 0.08 ? 'About even.' : `${side} ${lead < 0.2 ? 'a little better' : lead < 0.38 ? 'clearly ahead' : 'winning'}.`;
   } else $('scoreEst').innerHTML = '&nbsp;';
-  $('coachStatus').textContent = job && !engineDown ? 'reading…' : '';
+  $('coachStatus').textContent = reader.busy && !engineDown ? 'reading…' : '';
 
   let fb = '';
   if (g) {
@@ -326,7 +324,11 @@ function render() {
       const again = gr.flagged && !over;
       fb = `<div class="fb-entry latest"><div class="fb-head"><span class="pill" style="--pill:${gr.color}">${gr.label}</span><b>${by} played ${moveName(g.move)}</b></div>${lines.map(l => `<p>${l}</p>`).join('')}`
         + (again || secret ? `<div class="fb-actions">${again ? '<button type="button" data-fb="retry">Try again</button>' : ''}${secret ? '<button type="button" data-fb="reveal">Show the better move</button>' : ''}</div>` : '') + '</div>';
-    } else fb = `<div class="fb-entry"><div class="fb-head"><span class="pill pending">Reading</span><b>${by} played ${moveName(g.move)}</b></div></div>`;
+    } else {
+      const lines = g.parent.unread ? [...trainer.notesFor(g), 'I can\'t grade this move: I couldn\'t read the position before it well enough.'].slice(0, 1) : [];
+      fb = `<div class="fb-entry"><div class="fb-head"><span class="pill pending">${lines.length ? 'Not read' : 'Reading'}</span><b>${by} played ${moveName(g.move)}</b></div>${lines.map(l => `<p>${l}</p>`).join('')}</div>`;
+      if (lines.length && isLast() && saidFor !== `${g.id}`) { saidFor = `${g.id}`; announce(spoken(lines[0])); }
+    }
   } else fb = '<p class="muted">After each of your moves I\'ll say how good it was, and why.</p>';
   setHTML($('feedback'), fb);
   $('coachBadge').hidden = !gr;
@@ -373,11 +375,11 @@ function sayFeedback(g, gr, secret) {
 function renderEnd(line) {
   $('scorePanel').hidden = !over;
   if (!over) { setHTML($('review'), ''); return; }
-  const mine = line.filter(yours), graded = mine.map(x => ({ node: x, ply: x.depth, ...(grade(x) || { pending: true }) })), pending = graded.filter(x => x.pending).length;
-  const moments = keyMoments(graded.filter(x => !x.pending));
+  const mine = line.filter(yours), graded = mine.map(x => ({ node: x, ply: x.depth, ...(grade(x) || (x.parent.unread ? { unread: true } : { pending: true })) })), pending = graded.filter(x => x.pending).length, unread = graded.filter(x => x.unread).length;
+  const moments = keyMoments(graded.filter(x => !x.pending && !x.unread));
   const list = moments.length ? `<div class="key-moments"><h3>Key moments</h3><ul>${moments.map(m => `<li><button type="button" class="chip" data-node="${m.node.parent.id}">Move ${m.ply}</button> <b>${moveName(m.node.move)}</b>: ${feedback(m, m.facts)[0]}</li>`).join('')}</ul></div>`
-    : pending ? '' : '<p>No serious mistakes this game.</p>';
-  setHTML($('scorePanel'), `<h2>Game over</h2><p class="big">${resultText()}</p>${ladderNote ? `<p class="advice">${ladderNote}</p>` : ''}${reviewHtml(reviewOf(store.rows, gameId))}${pending ? `<p class="muted">Still reading ${pending} of your moves…</p>` : ''}${list}<div class="tr-actions"><button type="button" class="primary" data-end="new">New game</button></div>`);
+    : pending || unread === graded.length ? '' : `<p>No serious mistakes ${unread ? 'in the moves I could read' : 'this game'}.</p>`;
+  setHTML($('scorePanel'), `<h2>Game over</h2><p class="big">${resultText()}</p>${ladderNote ? `<p class="advice">${ladderNote}</p>` : ''}${reviewHtml(reviewOf(store.rows, gameId))}${pending ? `<p class="muted">Still reading ${pending} of your moves…</p>` : ''}${unread ? `<p class="muted">I couldn't read ${unread} of your moves.</p>` : ''}${list}<div class="tr-actions"><button type="button" class="primary" data-end="new">New game</button></div>`);
 }
 
 // ------------------------------------------------------------------ controls
@@ -412,7 +414,7 @@ function applySettings() {
 function change(k, v) {
   settings[k] = v;
   applySettings();
-  if (k === 'depth') for (const n of game.line()) n.analysis = n.threat = null;
+  if (k === 'depth') for (const n of game.line()) { n.analysis = n.threat = null; n.unread = n.noThreat = false; }
   if (k === 'guide') trainer.reset();
   fillControls();
   afterChange();
@@ -432,10 +434,12 @@ function wire() {
   on('btnAI', () => {
     const n = node();
     if (!myTurn()) return;
+    if (n.unread) { flash('I couldn\'t read this position well enough to choose a move.'); return; }
     if (!n.analysis) { flash('Still reading the position. Try again in a moment.'); return; }
     play(n.analysis.moves[0].move);
   });
-  on('btnResign', () => { if (!over && settings.human && confirm('Resign this game?')) { game.goto(game.line().at(-1)); game.resigned = settings.human; clearShown(); afterChange(); } });
+  on('btnResign', () => { if (!over && settings.human && confirm('Resign this game?')) { game.goto(game.line().at(-1)); game.resigned = settings.human; clearShown(); afterChange({ ended: true }); } });
+  on('btnRetryAI', () => { opponent.retry(); render(); });
   on('btnRepeat', repeatLast);
   on('btnMute', () => { change('speak', !settings.speak); if (settings.speak) announce(spoken(trainer.prompt || 'The coach\'s voice is on.')); });
   on('coachBadge', () => $('feedback').scrollIntoView({ block: 'center', behavior: 'smooth' }));
@@ -485,7 +489,16 @@ function wire() {
     const [file] = e.target.files;
     e.target.value = '';
     if (!file) return;
-    try { newGame({ record: Game.fromPdn(await file.text()) }); } catch (err) { flash(`I couldn't read that game. ${err.message}`); }
+    if (file.size > MAX_FILE) { flash('That file is too big to be a checkers game.'); return; }
+    try {
+      const record = Game.fromPdn(await file.text());
+      newGame({ record });
+      if (record.unclear) flash('A jump in that game could be read in two ways, so check that the moves are right.');
+    } catch (err) { flash(`I couldn't read that game. ${err.message}`); }
+  });
+  on('btnReport', async () => {
+    const text = log.report({ version: VERSION, browser: navigator.userAgent, position: node().board.fen, move: node().depth, level: settings.level + 1, guidance: settings.guide, depth: settings.depth });
+    try { await navigator.clipboard.writeText(text); flash('The problem report is copied. Paste it where you want to send it.'); } catch { prompt('Copy this problem report:', text); }
   });
   on('btnForget', () => { if (confirm('Clear what the coach remembers about your games?')) { store.clear(); flash('The coach\'s memory is cleared.'); } });
 
@@ -500,6 +513,20 @@ function wire() {
   });
 }
 
+// An error nothing else caught: noted, and the player is told, as part of the page may not work.
+function broke(err) {
+  log.add('bug', err);
+  try { flash('Something went wrong. If the game stops, reload the page.'); } catch { $('message').textContent = 'Something went wrong. Reload the page to go on.'; }
+}
+window.addEventListener('error', e => broke(e.error || e.message));
+window.addEventListener('unhandledrejection', e => broke(e.reason));
+// Another tab saved: the last one used is the one that's kept.
+window.addEventListener('storage', e => {
+  if (e.key !== KEY && e.key !== null) { store.sync(); return; }
+  savedNote = 'This page is open in another tab too. Only the game you play in last is kept.';
+  showSaveNote();
+});
+
 restore();
 initAnnouncer($('announcer'));
 applySettings();
@@ -508,5 +535,5 @@ wire();
 afterChange();
 
 // For trying things from the console, and for the browser tests.
-window.checkers = { get game() { return game; }, get trainer() { return trainer; }, get settings() { return settings; }, get busy() { return !!job || !!aiFor; }, get over() { return over; },
-  square: onSquare, newGame, change, load: text => newGame({ record: Game.fromPdn(text) }), findMove };
+window.checkers = { get game() { return game; }, get trainer() { return trainer; }, get settings() { return settings; }, get busy() { return reader.busy || opponent.busy; }, get over() { return over; },
+  log, square: onSquare, newGame, change, load: text => newGame({ record: Game.fromPdn(text) }), findMove };

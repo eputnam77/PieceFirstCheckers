@@ -26,6 +26,7 @@ const NUDGE_MS = 45000; // thinking this long, the player is offered help
 // active(): it's the player's turn in a coached game.
 export function createTrainer(app, { random = Math.random, now = () => Date.now(), later = (f, ms) => setTimeout(f, ms), cancel = id => clearTimeout(id) } = {}) {
   let turn = initialTurn, quiet = false, nudge = false, nudged = null, wantsClue = false;
+  let unchecked = ''; // why the move on the table wasn't checked, for its comment
   let timer = 0, nudgeTimer = 0, said = { response: null, prompt: null };
   const notes = new Map(); // `${node id}:${move id}` -> what to add to the comment on that move
 
@@ -65,7 +66,7 @@ export function createTrainer(app, { random = Math.random, now = () => Date.now(
     nudge = false;
     const { stage, node } = turn;
     if (stage === 'reading') timer = later(() => { ask(true); app.render(); }, READ_MS);
-    if (stage === 'checking') timer = later(() => { if (dispatch({ type: 'CHECKED', node, check: null })) app.render(); }, CHECK_MS);
+    if (stage === 'checking') timer = later(() => letThrough(node, 'I ran out of time to check this move before you played it.'), CHECK_MS);
     if (stage === 'choosing' && !quiet) nudgeTimer = later(() => {
       if (turn.clue) return;
       nudge = true;
@@ -77,17 +78,25 @@ export function createTrainer(app, { random = Math.random, now = () => Date.now(
     if (stage === 'playing') later(() => finish(node), 0);
   }
 
+  // Plays the move on the table without a check, and remembers to say so.
+  function letThrough(node, why) {
+    unchecked = why;
+    if (dispatch({ type: 'CHECKED', node, check: null })) app.render();
+  }
+
   // Picks the questions once the position has been read, or time is up.
   function ask(late = false) {
     const node = app.node();
-    if (turn.stage !== 'reading' || node.id !== turn.node || (!late && !(node.analysis && (node.threat || node.noThreat)))) return;
+    if (turn.stage !== 'reading' || node.id !== turn.node || (!late && !node.unread && !(node.analysis && (node.threat || node.noThreat)))) return;
     dispatch({ type: 'READ', node: node.id, ...pickQuestions(context(), { often: app.guide(), recent: turn.recent.flat(), misses: missWeights(app.store.rows), random }) });
   }
 
   // Prices the proposed move once the position's read is in.
   function check() {
     const node = app.node();
-    if (turn.stage !== 'checking' || node.id !== turn.node || !node.analysis) return;
+    if (turn.stage !== 'checking' || node.id !== turn.node) return;
+    if (node.unread) { letThrough(node.id, 'I couldn\'t read this position well enough to check your move.'); return; }
+    if (!node.analysis) return;
     const priced = priceMove(node.analysis, turn.proposal, app.audience()), attempt = turn.attempts.length + 1;
     const challenge = attempt <= MAX_CHALLENGES && shouldChallenge(priced) ? buildChallenge(priced, attempt) : null;
     dispatch({ type: 'CHECKED', node: node.id, check: priced, challenge });
@@ -95,6 +104,7 @@ export function createTrainer(app, { random = Math.random, now = () => Date.now(
 
   function giveClue() {
     const node = app.node();
+    if (wantsClue && node.unread) { wantsClue = false; app.flash('I couldn\'t read this position well enough to give a clue.'); return; }
     if (!wantsClue || !node.analysis || node.id !== turn.node) return;
     wantsClue = false;
     const clue = clueFor(context());
@@ -114,7 +124,7 @@ export function createTrainer(app, { random = Math.random, now = () => Date.now(
       if (question.step === 'verify') verdict = gradeVerify(question, answer, node.board.play(move), entryOf(node.analysis, turn.proposal));
       else if (played) verdict = gradePurpose(answer.value, played.facts);
     }
-    const lines = [played && first ? recoveredNote(first, played) : '', verdict ? verdict.text : ''].filter(Boolean);
+    const lines = [played ? '' : unchecked, played && first ? recoveredNote(first, played) : '', verdict ? verdict.text : ''].filter(Boolean);
     if (lines.length) notes.set(`${node.id}:${turn.proposal}`, lines);
     if (!quiet) {
       const missed = shouldChallenge(first) ? buildChallenge(first, 1).step : null;
@@ -154,6 +164,7 @@ export function createTrainer(app, { random = Math.random, now = () => Date.now(
       if (turn.node === node.id) return;
       quiet = node.children.length > 0;
       wantsClue = false;
+      unchecked = '';
       dispatch({ type: 'STARTED', node: node.id, quiet: quiet || node.depth < 2 || app.guide() === 'stop' });
       ask();
     },

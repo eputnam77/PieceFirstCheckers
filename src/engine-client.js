@@ -2,8 +2,16 @@
 // and the coach, the most urgent first.
 import { request } from './engine-core.js';
 
+// How long to wait for an answer beyond the search's own time. A worker's first
+// search waits for the engine to download too.
+const GRACE_MS = 15000, FIRST_MS = 60000;
+const isAnswer = r => !!r && [r.score, r.depth, r.from, r.to].every(Number.isInteger) && typeof r.done === 'boolean';
+
 export class EnginePool {
-  constructor({ size = 2, make, onError = () => {} }) {
+  // onError(message, dead): a worker failed; dead when none are left.
+  constructor({ size = 2, make, onError = () => {}, later = (f, ms) => setTimeout(f, ms), cancel = id => clearTimeout(id) }) {
+    this.later = later;
+    this.cancel = cancel;
     this.queue = [];
     this.id = 0;
     this.onError = onError;
@@ -15,14 +23,17 @@ export class EnginePool {
   start(slot = { worker: null, job: null }) {
     const worker = slot.worker = this.make();
     slot.job = null;
+    slot.used = false;
     const answer = (error, result) => {
       const job = slot.job;
       slot.job = null;
+      this.cancel(slot.timer);
       if (error) this.fail(slot, job, error);
-      else { this.failures = 0; job.resolve(result); }
+      else { this.failures = 0; slot.used = true; job.resolve(result); }
       this.next();
     };
-    worker.onmessage = e => { if (slot.worker === worker && slot.job && e.data.id === slot.job.id) answer(e.data.error, e.data.result); };
+    worker.onmessage = e => { if (slot.worker === worker && slot.job && e.data.id === slot.job.id) answer(e.data.error || (isAnswer(e.data.result) ? '' : 'it gave an answer that makes no sense'), e.data.result); };
+    slot.timeout = () => { if (slot.worker === worker && slot.job) answer('it stopped answering'); };
     worker.onerror = e => { if (slot.worker === worker) answer(e.message || 'it could not start'); };
     return slot;
   }
@@ -30,8 +41,9 @@ export class EnginePool {
   // The search is tried once more in a fresh worker, then given up on (undefined).
   fail(slot, job, message) {
     slot.worker.terminate();
-    if (++this.failures > 3) { this.workers = this.workers.filter(w => w !== slot); this.onError(message, !this.workers.length); }
+    if (++this.failures > 3) this.workers = this.workers.filter(w => w !== slot);
     else this.start(slot);
+    this.onError(message, !this.workers.length);
     if (job && !job.retried && this.workers.length) { job.retried = true; this.queue.unshift(job); } else if (job) job.resolve(undefined);
     if (!this.workers.length) for (const j of this.queue.splice(0)) j.resolve(undefined);
   }
@@ -44,6 +56,7 @@ export class EnginePool {
       const job = this.queue.shift();
       if (!job) return;
       slot.job = job;
+      slot.timer = this.later(slot.timeout, job.request.ms + (slot.used ? GRACE_MS : FIRST_MS));
       slot.worker.postMessage({ id: job.id, ...job.request });
     }
   }

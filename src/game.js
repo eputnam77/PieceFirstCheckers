@@ -17,10 +17,23 @@ class GameNode {
   }
 }
 
+// Without variations, however deep they are nested: "a (b (c) d) e" is "a   e".
+function withoutBrackets(text) {
+  let depth = 0;
+  return text.split(/([()])/).map(t => {
+    if (t === '(') depth++;
+    else if (t === ')') depth = Math.max(0, depth - 1);
+    else if (!depth) return t;
+    return ' ';
+  }).join('');
+}
+
 export class Game {
   constructor(board = Board.start()) {
     this.root = this.node = new GameNode(board);
     this.resigned = 0; // the color that gave up
+    this.lost = 0;     // moves that couldn't be read back (load)
+    this.unclear = false; // a jump in its file could be read in two ways (fromPdn)
   }
 
   // The boards before a node's, oldest first.
@@ -66,14 +79,25 @@ export class Game {
   static fromPdn(text) {
     const fen = /\[FEN\s+"([^"]+)"\]/i.exec(text), game = new Game(fen ? Board.fromFen(fen[1]) : Board.start());
     // Everything but the moves: tags, comments, variations, results, move numbers.
-    let body = text.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ');
-    for (let was = ''; was !== body;) { was = body; body = body.replace(/\([^()]*\)/g, ' '); }
-    body = body.replace(/(^|\s)(1-0|0-1|1\/2-1\/2|\*)(?=\s|$)/g, ' ').replace(/\d+\.+/g, ' ').replace(/\$\d+/g, ' ');
-    for (const t of body.split(/\s+/).filter(Boolean)) {
-      const [move] = parseMoves(game.node.board, t);
-      if (!move) throw new Error(`Move ${game.node.depth + 1}, "${t.slice(0, 20)}", can't be played there.`);
-      game.play(move);
+    const body = withoutBrackets(text.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ')).replace(/(^|\s)(1-0|0-1|1\/2-1\/2|\*)(?=\s|$)/g, ' ').replace(/\d+\.+/g, ' ').replace(/\$\d+/g, ' ');
+    const words = body.split(/\s+/).filter(Boolean), found = [];
+    // "6x15" can mean two routes: each is followed, and the ones that let the rest be played count.
+    const open = [{ i: 0, board: game.root.board, move: null, before: null }];
+    const seen = new Set(); // routes that lead to the same position are followed once
+    let furthest = 0;
+    while (open.length && found.length < 2) {
+      const at = open.pop(), key = `${at.i} ${at.board.key}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (at.i === words.length) { found.push(at); continue; }
+      furthest = Math.max(furthest, at.i);
+      for (const move of parseMoves(at.board, words[at.i]).reverse()) open.push({ i: at.i + 1, board: at.board.play(move), move, before: at });
     }
+    if (!found.length) throw new Error(`Move ${furthest + 1}, "${words[furthest].slice(0, 20)}", can't be played there.`);
+    const moves = [];
+    for (let at = found[0]; at.move; at = at.before) moves.unshift(at.move);
+    for (const m of moves) game.play(m);
+    game.unclear = found.length > 1;
     return game;
   }
 
@@ -81,8 +105,10 @@ export class Game {
   save() { return { fen: this.root.board.fen, moves: this.line().slice(1).map(n => moveId(n.move)), at: this.node.depth, resigned: this.resigned }; }
   static load(d) {
     const game = new Game(Board.fromFen(d.fen));
+    if (!Array.isArray(d.moves)) throw new Error('The saved moves are missing.');
     for (const id of d.moves) { const m = findMove(game.node.board, id); if (!m) break; game.play(m); }
-    game.resigned = d.resigned === BLACK || d.resigned === WHITE ? d.resigned : 0;
+    game.lost = d.moves.length - game.node.depth;
+    game.resigned = game.lost ? 0 : d.resigned === BLACK || d.resigned === WHITE ? d.resigned : 0;
     const at = game.line()[d.at];
     if (at) game.node = at;
     return game;
