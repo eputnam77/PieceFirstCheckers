@@ -108,3 +108,12 @@ test('damaged memory is dropped, not fatal', () => {
   const s = safeStorage(() => null); s.setItem('pieceFirstCheckers.training.v1', '[{"id":3},null,{"id":"a","game":"g","at":1,"answers":[]}]');
   assert.equal(trainingStore(s).rows.length, 1);
 });
+test('a move that couldn\'t be checked is played, and the comment says so', async () => {
+  const slow = await table(SHOT, { guide: 'stop' }); slow.t.sync(); slow.t.propose(findMove(slow.game.node.board, '7-11'));
+  slow.run(15000); slow.run(0); assert.deepEqual(slow.played, ['7-11']); assert.match(slow.t.notesFor(slow.game.node)[0], /ran out of time/);
+  const unread = await table(SHOT, { guide: 'stop' }); unread.t.sync(); unread.game.node.unread = true; unread.t.onRead();
+  unread.t.askWhere(); assert.ok(!unread.t.waitingForClue); assert.equal(unread.flashes.length, 1);
+  unread.t.propose(findMove(unread.game.node.board, '7-11')); unread.run(0); assert.match(unread.t.notesFor(unread.game.node)[0], /couldn't read/);
+  const chosen = await table(SHOT, { guide: 'stop' }); chosen.t.sync(); chosen.t.propose(findMove(chosen.game.node.board, '7-11'));
+  chosen.t.act({ type: 'INSISTED' }); chosen.run(0); assert.equal(chosen.t.notesFor(chosen.game.node).length, 0);
+});

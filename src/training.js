@@ -17,13 +17,16 @@ const isRow = r => isObject(r) && typeof r.id === 'string' && typeof r.game === 
 
 // storage: storage.js safeStorage. A full or blocked one only forgets.
 export function trainingStore(storage) {
-  let rows = [];
-  try { const d = JSON.parse(storage.getItem(KEY)); if (Array.isArray(d)) rows = d.filter(isRow); } catch { /* none, or junk */ }
+  const read = () => { try { const d = JSON.parse(storage.getItem(KEY)); return Array.isArray(d) ? d.filter(isRow) : []; } catch { return []; /* none, or junk */ } };
+  let rows = read();
+  // Another tab may have written since: what's stored is up to date, as long as writing works.
+  const sync = () => { if (storage.durable) rows = read(); };
   const write = () => { try { storage.setItem(KEY, JSON.stringify(rows)); } catch { /* kept until the page closes */ } };
   return {
     get rows() { return rows; },
     // The first try at a turn is what counts: a replay after a take back isn't added.
-    add(row) { if (!rows.some(r => r.id === row.id)) { rows = [...rows, row].slice(-KEPT); write(); } },
+    add(row) { sync(); if (!rows.some(r => r.id === row.id)) { rows = [...rows, row].slice(-KEPT); write(); } },
+    sync,
     clear() { rows = []; write(); },
   };
 }

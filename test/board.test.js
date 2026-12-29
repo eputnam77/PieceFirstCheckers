@@ -68,3 +68,15 @@ test('the third time in the same position is a draw', () => {
   assert.equal(g.result().winner, 0);
 });
 void KING;
+test('a short jump that could go two ways is settled by the moves after it, or reported', () => {
+  const read = moves => Game.fromPdn(`[FEN "B:W13,K18,19,25,26,27,28,29,30:B3,5,11,12,15"]\n1. ${moves}`), first = g => moveName(g.line()[1].move);
+  // By 22 it takes the king on 18, by 24 the man on 19: whichever moves next is still there.
+  assert.equal(first(read('15x31 19-15')), '15x22x31'); assert.equal(first(read('15x31 18-14')), '15x24x31');
+  assert.ok(!read('15x31 19-15').unclear); assert.ok(read('15x31 13-9').unclear); assert.ok(!read('15x24x31 13-9').unclear);
+  assert.throws(() => read('15x31 1-5'), /Move 2/);
+});
+test('a huge or deeply nested file is dealt with quickly', () => {
+  const n = 200000, start = performance.now();
+  assert.equal(Game.fromPdn(`1. 11-15 ${'('.repeat(n)}22-18${')'.repeat(n)} 23-19`).node.depth, 2);
+  assert.ok(performance.now() - start < 2000);
+});

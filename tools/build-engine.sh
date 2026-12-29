@@ -26,4 +26,8 @@ emcc "${FLAGS[@]}" -DNNUE_NO_SIMD=1 -o out/marcher-scalar.js & B=$!
 wait $A; wait $B
 cp out/marcher.js out/marcher.wasm out/marcher-scalar.js out/marcher-scalar.wasm "$HERE/vendor/"
 cp LICENSE "$HERE/vendor/marcher-LICENSE.txt"
+# test/page.test.js checks vendor/ against these.
+{ echo "# SHA-256 of the engine files in vendor/, as built by tools/build-engine.sh. Text files have LF line ends."
+  echo "# $(emcc --version | head -1)"
+  cd out && sha256sum --text marcher.js marcher.wasm marcher-scalar.js marcher-scalar.wasm; } > "$HERE/tools/engine.sha256"
 emcc --version | head -1

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PieceFirst Checkers</title>
 <meta name="description" content="Learn checkers by playing full games in your browser, with a coach that asks before you move, stops your mistakes, and explains every move.">
@@ -35,6 +36,7 @@
     <div id="message" class="message" role="status" aria-live="polite"></div>
     <div id="announcer" class="sr-only" aria-live="polite"></div>
     <div class="controls">
+      <button id="btnRetryAI" type="button" class="primary" hidden>Try again</button>
       <button id="btnUndo" type="button" title="Take back your last move (U)">↶ Take back</button>
       <button id="btnHint" type="button" title="Show the best moves (H)">💡 Best moves</button>
       <button id="btnNext" type="button" title="What to watch for, and what to aim for (N)">🧭 What's next?</button>
@@ -130,7 +132,9 @@
               <button id="btnImport" type="button">Load game</button>
               <input type="file" id="fileInput" accept=".pdn,.txt,text/plain" hidden>
               <button id="btnForget" type="button">Clear coach's memory</button>
+              <button id="btnReport" type="button">Copy problem report</button>
             </div>
+            <small class="muted help">If something goes wrong, the report says what the page noticed. It's only copied, never sent.</small>
           </div>
         </details>
         <small class="muted help save-note" id="saveNote" role="status" hidden></small>

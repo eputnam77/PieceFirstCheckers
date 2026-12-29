@@ -21,6 +21,7 @@ export const isDrawn = (board, history) => board.quiet >= DRAW_PLIES || timesSee
 const wholeMove = (board, { from, to }) => board.moves().filter(m => m.from === from && m.path[0] === to)
   .sort((a, b) => b.captures.length - a.captures.length)[0] || null;
 
+const FALLBACK = [5, 3];
 const LINE_DEPTH = 9, LINE_MIN = 6, LINE_MAX = 14;
 // How play is expected to go after `move`: at least LINE_MIN plies, and on
 // until nobody has a jump, so counting pieces at its end is fair.
@@ -43,29 +44,39 @@ async function lineAfter(board, move, reply, history, search) {
   return line;
 }
 
-// { board, moves: [{ move, id, score, win, reply, line }] best first, depth, score, win }
+// { board, moves: [{ move, id, score, win, reply, line }] best first, depth, score, win, complete }
 // score and win are for the side to move. null when stopped.
 // depths: the rounds, each deeper; a round that runs out of time is dropped whole.
+// If even the first does, shallower ones are tried. complete: false when none was finished, so
+// moves were read to different depths and mustn't be compared to judge one.
 export async function analyze({ board, history = [], search, depths = [7, 11, 15], ms = 2500, lines = true, stopped = () => false, onRound = () => {}, now = () => performance.now() }) {
   const legal = board.moves(), start = now();
-  if (!legal.length) return { board, moves: [], depth: 0, score: -WON, win: 0 };
+  if (!legal.length) return { board, moves: [], depth: 0, score: -WON, win: 0, complete: true };
   let result = null;
-  for (const depth of depths) {
+  let rounds = [...depths], tooSlow = false;
+  while (rounds.length) {
+    const depth = rounds.shift();
     const left = ms - (now() - start);
-    if (result && left < ms * 0.1) break;
+    if (result && result.complete && left < ms * 0.1) break;
     const reads = await Promise.all(legal.map(async move => {
       const after = board.play(move), id = moveId(move);
       if (!after.moves().length) return { move, id, score: WON, reply: null, done: true };
       if (isDrawn(after, [...history, board])) return { move, id, score: 0, reply: null, done: true, draw: true };
-      const r = await search({ board: after, history: [...history, board], depth, ms: result ? left : Math.max(left, 1000) });
+      const r = await search({ board: after, history: [...history, board], depth, ms: result && result.complete ? left : Math.max(left, 1000) });
       return r && { move, id, score: -r.score, reply: wholeMove(after, r), done: r.done };
     }));
     if (stopped() || reads.some(r => !r)) return null;
-    if (result && reads.some(r => !r.done)) break;
+    const complete = reads.every(r => r.done);
+    if (!complete) {
+      if (result && result.complete) break;
+      tooSlow = true;
+      rounds = FALLBACK.filter(d => d < depth);
+      if (result) continue;
+    } else if (tooSlow) rounds = [];
     // A tie keeps the order of the round before, so the first choice doesn't flicker.
     const was = result ? result.moves.map(m => m.id) : reads.map(r => r.id);
     const moves = reads.map(r => ({ ...r, win: winChance(r.score), line: null })).sort((a, b) => b.score - a.score || was.indexOf(a.id) - was.indexOf(b.id));
-    result = { board, moves, depth, score: moves[0].score, win: moves[0].win };
+    result = { board, moves, depth, score: moves[0].score, win: moves[0].win, complete };
     onRound(result);
   }
   if (lines) {
