@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PieceFirst Checkers</title>
+<meta name="description" content="Learn checkers by playing full games in your browser, with a coach that asks before you move, stops your mistakes, and explains every move.">
+<meta name="theme-color" content="#7d9b6a">
+<link rel="canonical" href="https://eputnam77.github.io/PieceFirstCheckers/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PieceFirst Checkers">
+<meta property="og:title" content="PieceFirst Checkers · A checkers coach that asks before it tells">
+<meta property="og:description" content="Free, in your browser. Full games against eight AI levels, with questions before you move, clues, and plain-language explanations.">
+<meta property="og:url" content="https://eputnam77.github.io/PieceFirstCheckers/">
+<meta property="og:image" content="https://eputnam77.github.io/PieceFirstCheckers/social.png">
+<meta property="og:image:alt" content="A checkers board next to the coach's question and the game graph">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="src/app.js"></script>
+</head>
+<body>
+<noscript><p style="margin:24px;font:16px system-ui">PieceFirst Checkers needs JavaScript to run. Please enable it, or open the page in a current browser.</p></noscript>
+<div class="app">
+  <main class="board-col">
+    <header class="topbar">
+      <h1 class="brand">PieceFirst <span>Checkers</span></h1>
+      <button id="coachBadge" class="coach-badge" type="button" hidden></button>
+      <div class="players">
+        <div class="player" id="pBlack"><span class="stone-icon black"></span><span class="pname">Black</span><span class="caps" title="Pieces left"></span></div>
+        <div class="player" id="pWhite"><span class="stone-icon white"></span><span class="pname">White</span><span class="caps" title="Pieces left"></span></div>
+      </div>
+    </header>
+    <div id="board" class="board-wrap"></div>
+    <div id="message" class="message" role="status" aria-live="polite"></div>
+    <div id="announcer" class="sr-only" aria-live="polite"></div>
+    <div class="controls">
+      <button id="btnUndo" type="button" title="Take back your last move (U)">↶ Take back</button>
+      <button id="btnHint" type="button" title="Show the best moves (H)">💡 Best moves</button>
+      <button id="btnNext" type="button" title="What to watch for, and what to aim for (N)">🧭 What's next?</button>
+      <button id="btnAI" type="button" title="Play the coach's best move for the side to move">🤖 AI move</button>
+      <button id="btnResign" type="button">Resign</button>
+      <button id="btnNew" type="button" class="primary">New game</button>
+    </div>
+    <div class="nav">
+      <button type="button" data-nav="first" title="Start (Home)" aria-label="Start">⏮</button>
+      <button type="button" data-nav="prev" title="Back (←)" aria-label="Back">◀</button>
+      <span id="moveLabel" class="move-label">Start</span>
+      <button type="button" data-nav="next" title="Forward (→)" aria-label="Forward">▶</button>
+      <button type="button" data-nav="last" title="Latest (End)" aria-label="Latest">⏭</button>
+    </div>
+    <div id="variations" class="variations"></div>
+  </main>
+
+  <aside class="side">
+    <section id="trainer" class="card trainer" aria-label="Your coach" hidden>
+      <h2>Before you move
+        <span class="tr-voice">
+          <button id="btnRepeat" type="button" title="Say it again (R)" aria-label="Say it again">↻</button>
+          <button id="btnMute" type="button" title="Coach's voice on or off (S)" aria-label="Coach's voice">🔇</button>
+        </span>
+      </h2>
+      <div id="trainerBody"></div>
+    </section>
+    <section id="scorePanel" class="card score-panel" hidden></section>
+    <section class="card coach">
+      <h2>Coach <span id="coachStatus" class="muted small"></span></h2>
+      <div class="winbar" title="Chance of winning, according to the coach">
+        <div class="winbar-b" id="winB"></div>
+        <span id="winLabelB" class="wl wl-b">Black</span>
+        <span id="winLabelW" class="wl wl-w">White</span>
+      </div>
+      <div id="scoreEst" class="score-est">&nbsp;</div>
+      <div id="feedback" class="feedback"></div>
+      <div id="hintWhy" class="hint-why" hidden></div>
+    </section>
+    <section class="card">
+      <h2>Game graph <span class="muted small">click to jump</span></h2>
+      <div id="graph" class="graph" role="img" aria-label="Game graph: Black's chance of winning after each move, with mistakes marked. The arrow keys step through the game."></div>
+      <div class="legend"><span><i class="lg-wr"></i>Black's chance to win</span><span><i class="lg-dot" style="background:#e58a3c"></i>Mistake</span></div>
+      <div id="moves" class="moves"></div>
+      <div id="review" class="review"></div>
+    </section>
+    <section class="card">
+      <details class="fold-card" data-fold="show">
+        <summary><h2>Show on board</h2></summary>
+        <div id="toggles" class="toggles"></div>
+      </details>
+    </section>
+  </aside>
+
+  <div class="more">
+    <section class="card">
+      <h2>Settings</h2>
+      <div class="settings">
+        <label>AI strength <select id="optLevel"></select></label>
+        <label>Coach guidance <select id="optGuide"></select></label>
+        <small class="muted help">Before each move the coach can ask what you see, and stop you before a serious mistake.</small>
+        <details class="fold" data-fold="coach">
+          <summary>More coach options</summary>
+          <div class="fold-body">
+            <label>Coach explains for <select id="optAudience"></select></label>
+            <label>Coach depth <select id="optDepth"><option value="quick">Quick</option><option value="normal">Normal</option><option value="deep">Deep (slower)</option></select></label>
+            <label class="inline"><input type="checkbox" id="optFindYourself"> Find better moves yourself</label>
+            <small class="muted help">After a mistake the coach keeps its move to itself: try again, or ask for the answer.</small>
+          </div>
+        </details>
+        <details class="fold" data-fold="game">
+          <summary>Game and keyboard</summary>
+          <div class="fold-body">
+            <label class="inline"><input type="checkbox" id="optLadder"> Change AI strength after each game</label>
+            <small class="muted help">Win and the next game is a level up; lose and it's a level down.</small>
+            <label class="inline"><input type="checkbox" id="optShortcuts"> Single-key shortcuts</label>
+          </div>
+        </details>
+        <details class="fold" data-fold="sound">
+          <summary>Sound and voice</summary>
+          <div class="fold-body">
+            <label class="inline"><input type="checkbox" id="optSound"> Sound</label>
+            <label class="inline"><input type="checkbox" id="optSpeak"> Coach's voice</label>
+            <label>Voice speed <select id="optRate"><option value="0.8">Slow</option><option value="1">Normal</option><option value="1.2">Fast</option><option value="1.4">Faster</option></select></label>
+            <small class="muted help" id="speakNote" hidden>Speech isn't available in this browser.</small>
+          </div>
+        </details>
+        <details class="fold" data-fold="files">
+          <summary>Saved games and memory</summary>
+          <div class="fold-body">
+            <div class="row">
+              <button id="btnExport" type="button">Save game (PDN)</button>
+              <button id="btnImport" type="button">Load game</button>
+              <input type="file" id="fileInput" accept=".pdn,.txt,text/plain" hidden>
+              <button id="btnForget" type="button">Clear coach's memory</button>
+            </div>
+          </div>
+        </details>
+        <small class="muted help save-note" id="saveNote" role="status" hidden></small>
+      </div>
+    </section>
+
+    <section class="card learn">
+      <h2>Learn</h2>
+      <details data-fold="rules" open>
+        <summary>The rules in one minute</summary>
+        <p>These are American checkers rules, also called English draughts. Black moves first. Pieces stay on the dark squares.</p>
+        <p><b>Men</b> move one square diagonally forward. <b>Kings</b> move one square in any diagonal direction.</p>
+        <p><b>Jump</b> over an enemy piece beside yours when the square right behind it is empty, and take it. If you can jump again from there, you must.</p>
+        <p><b>Jumping isn't optional.</b> If you have a jump, you must take one. If you have several, you may choose which.</p>
+        <p>A man that reaches the far row becomes a <b>king</b>, and its turn ends there, even in the middle of a jump.</p>
+        <p>You win when your opponent has no pieces or can't move. It's a draw if the same position comes up three times, or after forty moves each with no jump and no man moved.</p>
+      </details>
+      <details data-fold="tips">
+        <summary>Tips</summary>
+        <ul>
+          <li>Before each move, check every jump: yours, then theirs.</li>
+          <li>Because jumps are forced, you can choose where they go. Giving one piece to take two is called a <b>shot</b>.</li>
+          <li>Head for the center: 14, 15, 18 and 19.</li>
+          <li>Keep two men at home for a while, on 1 and 3 as Black or 30 and 32 as White. They stop most men from getting a king.</li>
+          <li>Ahead? Trade one for one. Behind? Don't.</li>
+          <li>With one king against two, live in a double corner: 1 and 5, or 28 and 32.</li>
+        </ul>
+      </details>
+      <details data-fold="keys">
+        <summary>Keyboard</summary>
+        <p><kbd>Tab</kbd> to the board, then <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> move and <kbd>Enter</kbd> picks a piece, then its square. <kbd>Esc</kbd> puts it back.</p>
+        <p><kbd>←</kbd>/<kbd>→</kbd> step through the game · <kbd>U</kbd> take back · <kbd>C</kbd> clue · <kbd>N</kbd> what's next · <kbd>H</kbd> best moves · <kbd>S</kbd> voice · <kbd>R</kbd> repeat</p>
+      </details>
+    </section>
+    <footer class="credits">
+      Built on ideas and code from <a href="https://github.com/KilledByAPixel/GoYomi" target="_blank" rel="noopener">GoYomi</a> © 2026 Frank Force.<br>
+      Free and open source: <a href="https://github.com/eputnam77/PieceFirstCheckers" target="_blank" rel="noopener">code</a> · <a href="https://github.com/eputnam77/PieceFirstCheckers/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 license</a><br>
+      The AI and the coach use <a href="https://github.com/Stermere/Checkers-Engine" target="_blank" rel="noopener">Marcher Engine</a> © Collin Kees (MIT).
+    </footer>
+  </div>
+</div>
+
+<dialog id="newGameDlg" aria-labelledby="dlgTitle">
+  <form method="dialog">
+    <h2 id="dlgTitle">New game</h2>
+    <fieldset>
+      <legend>You play</legend>
+      <div class="seg">
+        <label><input type="radio" name="color" value="1"><span>⚫ Black (first)</span></label>
+        <label><input type="radio" name="color" value="2"><span>⚪ White</span></label>
+        <label><input type="radio" name="color" value="0"><span>Both (study)</span></label>
+      </div>
+    </fieldset>
+    <fieldset><legend>Opponent strength</legend><div id="levelList" class="levels"></div></fieldset>
+    <menu><button type="button" id="dlgCancel">Cancel</button><button value="ok" class="primary">Start</button></menu>
+  </form>
+</dialog>
+</body>
+</html>
