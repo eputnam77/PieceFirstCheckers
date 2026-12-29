@@ -1,5 +1,6 @@
 // Plays AI levels against each other, to check that each is stronger than the one below.
 //   node tools/levels.js [seconds] [pairs...]      e.g. node tools/levels.js 50 0-1 1-2
+//   node tools/levels.js play 50 6 7 2             one pair, with openings from seed 2
 // Each pair runs in its own process, a few at a time. Openings are three random moves, each played from both sides.
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
@@ -11,8 +12,8 @@ import { nodeEngine } from '../test/engine.js';
 
 const self = fileURLToPath(import.meta.url), [mode, ...rest] = process.argv.slice(2);
 if (mode === 'play') {
-  const [seconds, lo, hi] = rest.map(Number), end = Date.now() + seconds * 1000, engines = [await nodeEngine(), await nodeEngine()];
-  let seed = 1 + lo * 100 + hi, win = 0, draw = 0, loss = 0;
+  const [seconds, lo, hi, start = 1] = rest.map(Number), end = Date.now() + seconds * 1000, engines = [await nodeEngine(), await nodeEngine()];
+  let seed = start * 7919 + lo * 100 + hi, win = 0, draw = 0, loss = 0;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   while (Date.now() < end) {
     const opening = [];
