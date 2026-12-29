@@ -24,6 +24,7 @@ node tools/levels.js 50 0-1 1-2   # level against level, after changing LEVELS
 - The player can always skip a question or play a move anyway.
 - Hints and grades come from the same read, in which every legal move is searched to the same depth, so a shown hint is never graded a mistake.
 - Claim a gain only if it still stands at the end of the engine's line.
+- What the coach says is short, plain American English, the same in all four trainers: a grade (Best, Good, Not the best, Mistake, Big mistake), bullets that start with a verb ("Takes a center square."), then "Better: ...".
 
 ## Reliability rules
 

@@ -34,15 +34,15 @@ const shotIn = ({ board, analysis }) => {
 const builders = {
   jumps: ({ board, me }) => ({
     input: 'squares', color: me, none: 'None of them', targets: [...new Set(board.moves().filter(isJump).map(m => m.from))],
-    text: 'Can any of your pieces jump right now?', help: 'Tap each piece that can. A jump goes over a piece beside it to the empty square right behind.',
+    text: 'Can any of your pieces jump right now?', help: 'Tap each one that can. A jump goes over an enemy to the empty square behind it.',
   }),
   safety: ({ board, me }) => board.passed().moves().length ? {
     input: 'squares', color: me, none: 'None, they\'re safe', targets: canBeJumped(board, me),
-    text: 'If it were their turn right now, which of your pieces could they jump?', help: 'Look for a piece of yours with an enemy on one side and an empty square right behind it. Tap each one.',
+    text: 'If it were their turn, which of your pieces could they jump?', help: 'Look for an enemy on one side and an empty square behind. Tap each one.',
   } : null,
   shot: ctx => ctx.analysis && ctx.analysis.moves[0].line && !mustJump(ctx.board) ? {
     input: 'choice', answer: shotIn(ctx), text: 'Can you win a piece by force this turn?',
-    help: 'They must jump when they can. Is there a piece you could offer, so that you jump back for more?',
+    help: 'They must jump when they can. Could you offer a piece, then jump back for more?',
     choices: [{ value: 'yes', label: 'Yes, I see a way' }, { value: 'no', label: 'No, not now' }],
   } : null,
   plan: ({ board, me, threat }) => {
@@ -51,17 +51,17 @@ const builders = {
     const near = threat.moves.filter(m => top.win - m.win < 0.02);
     return { input: 'square', color: other(me), none: 'Nothing worrying', targets: [...new Set(near.map(m => m.move.from))], top: top.move,
       jump: isJump(top.move), crowns: top.move.crowns,
-      text: 'If you skipped this turn, which piece would they move?', help: 'Think about what they want: a jump, a king, or a better square. Tap one of their pieces. Nothing is played.' };
+      text: 'If you skipped this turn, which piece would they move?', help: 'What do they want: a jump, a king, a better square? Tap one of their pieces.' };
   },
   kings: ({ board, me }) => {
     const list = racers(board, other(me));
     if (!list.length || list[0].rows > 4) return null;
     return { input: 'square', color: other(me), none: null, targets: list.filter(r => r.rows === list[0].rows).map(r => r.at), rows: Object.fromEntries(list.map(r => [r.at, r.rows])),
-      text: 'Which of their men is closest to becoming a king?', help: 'Count the rows it still has to cross. Tap it.' };
+      text: 'Which of their men is closest to becoming a king?', help: 'Count the rows left to cross, then tap it.' };
   },
   count: ({ board, me, analysis, ply }) => analysis && ply >= 8 ? {
     input: 'choice', hidesScore: true, win: analysis.win, mine: board.count(me), theirs: board.count(other(me)),
-    text: 'Who do you think is ahead?', help: 'Count the pieces first, then the kings. If they\'re equal, whose pieces have more safe moves?',
+    text: 'Who do you think is ahead?', help: 'Count pieces, then kings. If equal, who has more safe moves?',
     choices: [{ value: 'me', label: 'I am' }, { value: 'even', label: 'It\'s even' }, { value: 'them', label: 'They are' }],
   } : null,
 };
@@ -78,7 +78,7 @@ export function afterQuestion(step, { id, board, move }) {
   if (step === 'verify') {
     if (after.moves().length < 2) return null;
     return { step, input: 'square', color: after.turn, none: 'I can\'t tell', move: id, text: `If you play ${id}, which piece will they move?`,
-      help: 'Check their jumps first: they must take one if there is one. I\'ll tell you after your move.' };
+      help: 'Check their jumps first: they must take one. I\'ll tell you after your move.' };
   }
   return { step: 'purpose', input: 'choice', move: id, text: `What is ${id} for?`, help: 'Pick the main reason. "Not sure" is fine.',
     choices: [{ value: 'win', label: 'Win or trade pieces' }, { value: 'safe', label: 'Keep pieces safe' }, { value: 'king', label: 'Get a king' }, { value: 'place', label: 'A better square' }, { value: 'unsure', label: 'Not sure' }] };
@@ -105,7 +105,7 @@ const graders = {
   jumps: gradeSquares, safety: gradeSquares,
   shot: (q, { value }) => {
     if (value === 'yes') return q.answer ? right('Right, there is one. Go and find it.') : advice('I don\'t see one. Check that you really come out ahead.');
-    return q.answer ? wrong('There is a way. Look at every piece you could offer, and what you could jump afterwards.') : right('Right, not this turn.');
+    return q.answer ? wrong('There is a way. Try offering each piece: what could you jump next?') : right('Right, not this turn.');
   },
   plan: (q, { none, items = [] }) => {
     const why = q.jump ? ' It could jump.' : q.crowns ? ' It would get a king.' : '', at = q.top.from;

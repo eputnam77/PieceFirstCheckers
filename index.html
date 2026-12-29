@@ -78,9 +78,11 @@
       <div id="hintWhy" class="hint-why" hidden></div>
     </section>
     <section class="card">
-      <h2>Game graph <span class="muted small">click to jump</span></h2>
+      <details class="fold-card" data-fold="graph" open>
+      <summary><h2>Win chance by move</h2> <span class="muted small">click to jump</span></summary>
       <div id="graph" class="graph" role="img" aria-label="Game graph: Black's chance of winning after each move, with mistakes marked. The arrow keys step through the game."></div>
       <div class="legend"><span><i class="lg-wr"></i>Black's chance to win</span><span><i class="lg-dot" style="background:#e58a3c"></i>Mistake</span></div>
+      </details>
       <div id="moves" class="moves"></div>
       <div id="review" class="review"></div>
     </section>

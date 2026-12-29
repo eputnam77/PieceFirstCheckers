@@ -21,12 +21,12 @@ export const shouldChallenge = check => !!check && check.grade.flagged && check.
 // The habit (questions.js STEPS) that would have caught it, a guiding question, then a pointer.
 export function diagnose({ id, facts }) {
   const find = t => facts.find(f => f.type === t), loses = find('loses'), missed = find('missed'), crown = find('letsCrown');
-  if (loses && loses.worse) return { step: 'verify', ask: `If you play ${id}, what can they jump?`, point: `After ${id}, look at the ${loses.at.length === 1 ? 'square' : 'squares'} I've marked. What happens to your ${loses.at.length === 1 ? 'piece' : 'pieces'} there?`, show: loses.at };
+  if (loses && loses.worse) return { step: 'verify', ask: `If you play ${id}, what can they jump?`, point: `After ${id}, what happens to your marked ${loses.at.length === 1 ? 'piece' : 'pieces'}?`, show: loses.at };
   if (missed) return missed.shot
-    ? { step: 'shot', ask: `Before you play ${id}: is there a piece you could offer, to jump back for more?`, point: `You can win ${pieces(missed.count)}. Look at the ${missed.at.length === 1 ? 'piece' : 'pieces'} I've marked: how could you get to jump ${missed.at.length === 1 ? 'it' : 'them'}?`, show: missed.at }
+    ? { step: 'shot', ask: `Before you play ${id}: is there a piece you could offer, to jump back for more?`, point: `You can win ${pieces(missed.count)}. How could you get to jump the marked ${missed.at.length === 1 ? 'piece' : 'pieces'}?`, show: missed.at }
     : { step: 'jumps', ask: `Before you play ${id}: which jump takes the most, or leaves you safest?`, point: `Compare your jumps again. One of them wins ${pieces(missed.count)}.`, show: [] };
   if (crown) return { step: 'kings', ask: `If you play ${id}, how soon can they get a king?`, point: `After ${id}, a man of theirs can reach ${crown.at}. Can you keep it out?`, show: [crown.at] };
-  return { step: 'plan', ask: `Before you play ${id}: what would they like to do next, and does this stop it?`, point: `${id} gives them an easier game. Look for a move that keeps your pieces together and leaves you more safe moves.`, show: [] };
+  return { step: 'plan', ask: `Before you play ${id}: what do they want to do next? Does this stop it?`, point: `${id} makes their game easier. Look for a move that keeps your pieces together.`, show: [] };
 }
 
 // attempt: 1 asks a question, 2 points at the problem.
@@ -39,14 +39,16 @@ export function buildChallenge(check, attempt) {
 export function recoveredNote(first, played) {
   if (!shouldChallenge(first) || !played || shouldChallenge(played) || first.id === played.id) return '';
   const why = badPoints(first.facts, { hide: true })[0];
-  return `Good second look. ${first.id} was a mistake${why ? `: ${why[0].toLowerCase()}${why.slice(1)}` : '.'}`;
+  if (!why) return `Good second look. ${first.id} was a mistake.`;
+  const said = why[0].toLowerCase() + why.slice(1); // "loses a piece", or a sentence of its own
+  return `Good second look. ${first.id}${/^(they|you) /.test(said) ? ' was a mistake:' : ''} ${said}`;
 }
 
 export function openingAdvice({ ply, me }) {
   if (ply > 1) return '';
   return me === BLACK
-    ? 'Your first move. 11-15 is the classic start: it heads for the center and keeps your king row guarded. Any move that isn\'t on the edge is fine.'
-    : 'Your first move. Head for the center, squares 18 and 19, and leave the men on 30 and 32 at home: they guard your king row.';
+    ? 'Your first move. 11-15 is the classic start: it heads for the center and guards your king row. Anything off the edge is fine.'
+    : 'Your first move. Head for the center (18 and 19). Keep the men on 30 and 32 home to guard your king row.';
 }
 
 // ------------------------------------------------------------------ a clue: where to look
@@ -82,15 +84,15 @@ export const clueIntro = clue => clue.only ? 'Only one of your pieces can move.'
 export function whatsNext({ board, me, analysis, threat }) {
   const them = other(me), mine = board.count(me), theirs = board.count(them), diff = mine.total - theirs.total;
   const danger = canBeJumped(board, me), top = threat && threat.moves[0], now = analysis && analysis.moves[0];
-  const watch = board.turn === me && board.moves().some(isJump) ? 'You have a jump, and jumps must be taken. If there\'s more than one, compare where each leaves you.'
-    : danger.length ? `Watch out: they are ready to jump ${onSquares(danger)}. Protect it, move it, or make a bigger threat.`.replace('Protect it, move it', danger.length > 1 ? 'Protect them, move them' : 'Protect it, move it')
+  const watch = board.turn === me && board.moves().some(isJump) ? 'You must jump. If there\'s more than one, compare them.'
+    : danger.length ? `Watch out: they are ready to jump ${onSquares(danger)}. ${danger.length > 1 ? 'Protect them, move them' : 'Protect it, move it'}, or make a bigger threat.`
       : top && top.move.crowns ? `Watch out: their man on ${top.move.from} is about to become a king.`
-        : top ? `Nothing of yours can be jumped right now. I expect their piece on ${top.move.from} to move next.` : '';
+        : top ? `You're safe for now. I expect their piece on ${top.move.from} to move next.` : '';
   const racer = racers(board, me)[0], foe = racers(board, them)[0], total = mine.total + theirs.total;
   const win = now ? now.score : 0;
   let plan;
-  if (win > WIN) plan = 'You have a forced win. Go step by step: check every jump before you move.';
-  else if (diff >= 1) plan = `You're ${num(diff)} ahead. Trade one for one when you safely can: the fewer pieces are left, the more your extra one counts.`;
+  if (win > WIN) plan = 'You have a forced win. Check every jump before you move.';
+  else if (diff >= 1) plan = `You're ${num(diff)} ahead. Trade one for one when it's safe: with fewer pieces left, your lead counts more.`;
   else if (diff <= -1) plan = theirs.total <= 4 && mine.kings ? 'You\'re behind. Head your king for a double corner (1 and 5, or 28 and 32): it\'s the hardest place to be trapped.' : 'You\'re behind. Avoid even trades, keep your king row guarded, and look for a shot.';
   else if (racer && foe && racer.rows < foe.rows && racer.rows <= 3) plan = `Your man on ${racer.at} is ${num(racer.rows)} ${racer.rows === 1 ? 'move' : 'moves'} from becoming a king. See if you can clear its way.`;
   else if (foe && foe.rows <= 2) plan = `Their man on ${foe.at} is close to your king row. Keep a guard in front of it.`;
