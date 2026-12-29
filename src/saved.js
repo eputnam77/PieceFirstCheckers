@@ -5,6 +5,7 @@ import { BLACK, WHITE } from './board.js';
 import { AUDIENCES, LEVELS } from './coach.js';
 import { Game } from './game.js';
 import { DEPTHS } from './reader.js';
+import { THEMES } from './theme.js';
 import { GUIDES } from './trainer.js';
 
 export const KEY = 'pieceFirstCheckers.v1', DAMAGED = `${KEY}.damaged`;
@@ -20,6 +21,7 @@ const SETTINGS = {
   human: oneOf(BLACK, [0, BLACK, WHITE]),
   guide: oneOf('every', keys(GUIDES)),
   audience: oneOf('beginner', keys(AUDIENCES)),
+  theme: oneOf('auto', THEMES),
   depth: oneOf('normal', Object.keys(DEPTHS)),
   rate: oneOf('1', ['0.8', '1', '1.2', '1.4']),
   findYourself: flag(false), ladder: flag(true), shortcuts: flag(true), sound: flag(true), speak: flag(false),

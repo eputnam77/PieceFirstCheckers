@@ -34,7 +34,7 @@ export function trainerHtml(trainer, ctx) {
   const where = canAskWhere(turn) && !turn.clue && button('where', trainer.waitingForClue ? 'Looking…' : 'Give me a clue', { primary: trainer.nudge });
   const extra = clueList(turn) + nextHtml(ctx.next) + (ctx.hints ? hintHtml(ctx.hints) : '');
   switch (turn.stage) {
-    case 'waiting': return ask('They\'re thinking.') + help('Watch what they move, and ask yourself what it wants.') + nextHtml(ctx.next);
+    case 'waiting': return ask('They\'re thinking.') + help('Watch what they move, and ask yourself what it wants.') + nextHtml(ctx.next) + actions([next(ctx)]);
     case 'reading': return ask('Look over the whole board.') + help('I\'m reading the position. You can also just play.');
     case 'asking': return response + question(q, turn, trainer);
     case 'after': return question(q, turn, trainer);

@@ -29,18 +29,19 @@
       <button id="coachBadge" class="coach-badge" type="button" hidden></button>
       <div class="players">
         <div class="player" id="pBlack"><span class="stone-icon black"></span><span class="pname">Black</span><span class="caps" title="Pieces left"></span></div>
-        <div class="player" id="pWhite"><span class="stone-icon white"></span><span class="pname">White</span><span class="caps" title="Pieces left"></span></div>
+        <div class="player" id="pWhite"><span class="stone-icon white"></span><span class="pname">White</span><select id="optLevel" class="level-pick" aria-label="Opponent's strength" title="Your opponent's strength. You can change it at any time."></select><span class="caps" title="Pieces left"></span></div>
       </div>
+      <button id="btnTheme" class="theme" type="button"></button>
     </header>
     <div id="board" class="board-wrap"></div>
     <div id="message" class="message" role="status" aria-live="polite"></div>
     <div id="announcer" class="sr-only" aria-live="polite"></div>
     <div class="controls">
       <button id="btnRetryAI" type="button" class="primary" hidden>Try again</button>
-      <button id="btnUndo" type="button" title="Take back your last move (U)">↶ Take back</button>
+      <button id="btnUndo" type="button" title="Undo your last move, and the reply to it (U)">↶ Take back</button>
       <button id="btnHint" type="button" title="Show the best moves (H)">💡 Best moves</button>
       <button id="btnNext" type="button" title="What to watch for, and what to aim for (N)">🧭 What's next?</button>
-      <button id="btnAI" type="button" title="Play the coach's best move for the side to move">🤖 AI move</button>
+      <button id="btnAI" type="button" title="The coach plays its best move for you, at full strength">🤖 Play for me</button>
       <button id="btnResign" type="button">Resign</button>
       <button id="btnNew" type="button" class="primary">New game</button>
     </div>
@@ -95,7 +96,6 @@
     <section class="card">
       <h2>Settings</h2>
       <div class="settings">
-        <label>AI strength <select id="optLevel"></select></label>
         <label>Coach guidance <select id="optGuide"></select></label>
         <small class="muted help">Before each move the coach can ask what you see, and stop you before a serious mistake.</small>
         <details class="fold" data-fold="coach">
@@ -143,6 +143,10 @@
 
     <section class="card learn">
       <h2>Learn</h2>
+      <details data-fold="pieces">
+        <summary>Pieces and words, in pictures</summary>
+        <div id="gallery"></div>
+      </details>
       <details data-fold="rules" open>
         <summary>The rules in one minute</summary>
         <p>These are American checkers rules, also called English draughts. Black moves first. Pieces stay on the dark squares.</p>
